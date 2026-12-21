@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contrôle Tacx</title>
+<meta name="claude:search" content="Appli mobile qui contrôle une base d'entraînement vélo Tacx en Bluetooth : puissance cible (mode ERG), pente ou résistance, séances d'intervalles guidées, puissance, cadence et vitesse en direct, historique et export TCX. Un mode démo simule la base. Interface bleu cobalt et corail avec un grand affichage des watts, comme un compteur de home trainer.">
+<meta name="theme-color" content="#2340ff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5fb,#0e1020);--card:light-dark(#fff,#181b30);--ink:light-dark(#12131c,#eef0ff);--mute:light-dark(#5d6278,#a3a8c3);--line:light-dark(#dfe2ef,#2a2e4a);--blue:#2340ff;--acc:#ff5533;--btn:#c9320f;--easy:light-dark(#b9c3ff,#34409a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:90px;touch-action:manipulation}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:680px;margin:0 auto;padding:0 16px}
+header{background:var(--blue);color:#fff;padding:12px 0 16px}
+.top{display:flex;align-items:center;gap:8px}
+h1{font-size:18px;line-height:1.15;font-weight:800;margin:0;flex:1}
+.top button{flex:none;background:#fff;color:#1a2fc0;border:0;border-radius:12px;min-height:44px;padding:0 14px;font-weight:600}
+.top button.on{background:rgba(255,255,255,.18);color:#fff}
+.watts{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:8px}
+.watts b{font-size:clamp(84px,28vw,150px);line-height:.85;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.watts b small{font-size:26px;font-weight:600;letter-spacing:0;margin-left:4px}
+.tgt{text-align:right;white-space:nowrap}.tgt span{display:block;font-size:15px}.tgt strong{font-size:32px;line-height:1.1}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.nums b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}.nums span{font-size:13px}
+main{padding-top:14px!important}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+h2{font-size:19px;margin:0 0 8px;font-weight:800}
+p{margin:0 0 8px}.note{color:var(--mute);font-size:15px}
+.btn{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.btn.main{background:var(--btn);border-color:var(--btn);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.modes [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.dial{display:grid;grid-template-columns:1fr 1fr 1.7fr 1fr 1fr;gap:6px;align-items:center;text-align:center}
+.dial .btn{min-height:60px;padding:0;font-size:18px}
+.dial output{font-size:32px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.stephead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.stephead b{font-size:42px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:120px;margin:6px 0}
+.sess{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.sess:last-child{border:0}.sess svg{height:44px;grid-column:1/-1;margin:0}
+.sess small{display:block;color:var(--mute);font-size:14px}
+form,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute);align-content:end}
+input{font-size:16px;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+form .btn{grid-column:1/-1}
+pre{font-size:13px;overflow:auto;max-height:220px;background:var(--bg);border-radius:10px;padding:10px;margin:8px 0}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;max-width:220px;min-height:62px;border:0;background:none;font-weight:600;color:var(--mute)}
+nav [aria-current=true]{color:var(--ink);box-shadow:inset 0 3px var(--acc)}
+#msg{background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div class="top"><h1 id="stat">Base non connectée</h1><button id="hrb">Cardio</button><button id="con">Connecter</button></div>
+ <div class="watts"><b><span id="pw">–</span><small>W</small></b><div class="tgt"><span id="tl">Cible</span><strong id="tv">–</strong></div></div>
+ <div class="nums"><div><b id="cad">–</b><span>tr/min</span></div><div><b id="spd">–</b><span>km/h</span></div><div><b id="hr">–</b><span>bpm</span></div><div><b id="tm">0:00</b><span>durée</span></div></div>
+</div></header>
+<main class="wrap">
+ <div id="msg" role="status" hidden></div>
+ <div id="v-rouler">
+  <section id="wbox" hidden>
+   <div class="stephead"><div><h2 id="wn" style="margin:0"></h2><span class="note" id="wnext"></span></div><b id="wleft"></b></div>
+   <svg id="prof" role="img" aria-label="Profil de la séance et puissance réalisée"></svg>
+   <div class="row"><button class="btn" id="im">Intensité −5 %</button><button class="btn" id="ip">Intensité +5 %</button><button class="btn" id="skip">Étape suivante</button></div>
+  </section>
+  <section id="fbox">
+   <div class="modes"><button class="btn" data-m="power" aria-pressed="true">Puissance</button><button class="btn" data-m="grade" aria-pressed="false">Pente</button><button class="btn" data-m="res" aria-pressed="false">Résistance</button></div>
+   <div class="dial"><button class="btn" data-d="-2"></button><button class="btn" data-d="-1"></button><output id="dv"></output><button class="btn" data-d="1"></button><button class="btn" data-d="2"></button></div>
+   <p class="note" id="mh" style="margin:12px 0 0"></p>
+  </section>
+  <div class="row" style="margin-bottom:12px"><button class="btn main" id="go">Démarrer</button><button class="btn" id="end" hidden>Terminer</button></div>
+  <section id="sum" hidden></section>
+  <section id="demo"><h2>Pas de base sous la main ?</h2><p class="note">Le mode démo simule une base et un cycliste. Rien n'est envoyé en Bluetooth.</p><button class="btn" id="demob">Essayer en mode démo</button></section>
+ </div>
+ <div id="v-seances" hidden>
+  <section><h2>Séances guidées</h2><p class="note">Calculées avec ta FTP de <b id="ftpl"></b> W. La base règle la résistance à chaque étape.</p><div id="list"></div></section>
+  <section><h2>Ma séance d'intervalles</h2>
+   <form id="cf"></form></section>
+ </div>
+ <div id="v-plus" hidden>
+  <section><h2>Réglages</h2><div class="fields" id="sf"></div><p class="note" style="margin-top:8px">La FTP est la puissance que tu peux tenir environ une heure. Le poids sert au mode pente.</p></section>
+  <section><h2>Historique</h2><div id="hist"></div></section>
+  <section><details><summary>Diagnostic Bluetooth</summary><p class="note">Si quelque chose ne marche pas, copie ce journal et envoie-le à Claude.</p><pre id="log"></pre><button class="btn" id="copy">Copier le journal</button></details></section>
+ </div>
+</main>
+<nav><button data-v="rouler" aria-current="true">Rouler</button><button data-v="seances">Séances</button><button data-v="plus">Historique</button></nav>
+<script>
+{
+const $=i=>document.getElementById(i),qa=s=>document.querySelectorAll(s);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fr=(n,d=0)=>n==null||isNaN(n)?'–':n.toFixed(d).replace('.',',');
+const mmss=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+
+/* ---------- journal et messages ---------- */
+const lines=[];
+const log=s=>{lines.push(new Date().toLocaleTimeString('fr-CA')+' '+s);if(lines.length>300)lines.shift();$('log').textContent=lines.join('\n')};
+let msgT;const say=(t,ms=7000)=>{$('msg').textContent=t;$('msg').hidden=!t;clearTimeout(msgT);if(ms)msgT=setTimeout(()=>$('msg').hidden=true,ms)};
+const hex=dv=>[...new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength)].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+
+/* ---------- état ---------- */
+const cfg=Object.assign({ftp:200,kg:75,bike:9},load('tacx-cfg',{}));
+let hist=load('tacx-hist',[]);
+let mode='power',val={power:100,grade:0,res:20};
+let live={p:null,c:null,s:null,h:null,at:0};
+let trainer=null,hrDev=null,ride=null,last=null;
+
+/* ---------- protocoles ----------
+   FTMS : service Bluetooth standard 0x1826.
+   FE-C : ancien service Tacx (messages ANT+ FE-C transportés en Bluetooth). */
+const FEC='6e40fec1-b5a3-f393-e0a9-e50e24dcca9e',FEC_TX='6e40fec2-b5a3-f393-e0a9-e50e24dcca9e',FEC_RX='6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
+const le16=v=>[v&255,(v>>8)&255];
+function parseBike(d){
+ const f=d.getUint16(0,true),o={};let i=2;
+ if(!(f&1)){o.s=d.getUint16(i,true)/100;i+=2}
+ if(f&2)i+=2;
+ if(f&4){o.c=d.getUint16(i,true)/2;i+=2}
+ if(f&8)i+=2;
+ if(f&16)i+=3;
+ if(f&32)i+=2;
+ if(f&64){o.p=d.getInt16(i,true);i+=2}
+ if(f&128)i+=2;
+ if(f&256)i+=5;
+ if(f&512){const h=d.getUint8(i);if(h)o.h=h}
+ return o;
+}
+function fecMsg(page){const b=[0xA4,9,0x4F,5,...page];b.push(b.reduce((a,x)=>a^x,0));return new Uint8Array(b)}
+const fecPage={
+ power:w=>[0x31,255,255,255,255,255,...le16(Math.round(w*4))],
+ grade:g=>[0x33,255,255,255,255,...le16(Math.round((g+200)*100)),80],
+ res:r=>[0x30,255,255,255,255,255,255,Math.round(r*2)],
+ user:(kg,bk)=>{const b=Math.round(bk*20);return[0x37,...le16(Math.round(kg*100)),255,(b&15)<<4,(b>>4)&255,70,0]}
+};
+function parseFec(d){
+ if(d.byteLength<12||d.getUint8(0)!==0xA4)return{};
+ const g=i=>d.getUint8(4+i),pg=g(0);
+ if(pg===0x10){const s=g(4)|g(5)<<8;return{s:s===65535?null:s*.0036}}
+ if(pg===0x19){const p=g(5)|(g(6)&15)<<8;return{c:g(2)===255?null:g(2),p:p===4095?null:p,cal:!!(g(6)&0x30),lim:g(7)&3}}
+ return{};
+}
+const write=(c,b)=>{b=new Uint8Array(b);return c.properties.write?c.writeValueWithResponse(b):c.writeValueWithoutResponse(b)};
+
+async function openFtms(srv){
+ const s=await srv.getPrimaryService(0x1826),cp=await s.getCharacteristic(0x2AD9),bd=await s.getCharacteristic(0x2AD2);
+ let wait=null;
+ cp.addEventListener('characteristicvaluechanged',e=>{const d=e.target.value;log('← '+hex(d));if(d.getUint8(0)===0x80&&wait&&d.getUint8(1)===wait.op)wait.ok(d.getUint8(2))});
+ await cp.startNotifications();
+ bd.addEventListener('characteristicvaluechanged',e=>data(parseBike(e.target.value)));
+ await bd.startNotifications();
+ const cmd=async b=>{log('→ '+hex(new DataView(new Uint8Array(b).buffer)));
+  let t;const r=new Promise((ok,no)=>{wait={op:b[0],ok};t=setTimeout(()=>no(new Error('pas de réponse de la base')),4000)});
+  r.catch(()=>{});
+  try{await write(cp,b);return await r}finally{clearTimeout(t);wait=null}};
+ const r=await cmd([0]);if(r!==1)throw new Error('contrôle refusé ('+r+')');
+ try{await cmd([7])}catch(e){log('Démarrage : '+e.message)}
+ let rg=[0,100],pr=null;
+ try{const d=await(await s.getCharacteristic(0x2AD6)).readValue();rg=[d.getInt16(0,true),d.getInt16(2,true)];log('Résistance '+rg)}catch(e){}
+ try{const d=await(await s.getCharacteristic(0x2AD8)).readValue();pr=[d.getInt16(0,true),d.getInt16(2,true)];log('Puissance '+pr+' W')}catch(e){}
+ let wide=rg[1]>255;
+ const enc=(m,v)=>{
+  if(m==='power')return[5,...le16(Math.round(pr&&pr[1]>pr[0]?clamp(v,pr[0],pr[1]):v))];
+  if(m==='grade')return[0x11,0,0,...le16(Math.round(v*100)),40,51];
+  const x=Math.round(rg[0]+(rg[1]-rg[0])*v/100);return wide?[4,...le16(x)]:[4,x&255];
+ };
+ return{proto:'FTMS',async send(m,v){
+  let r=await cmd(enc(m,v));
+  if(r===5){await cmd([0]);r=await cmd(enc(m,v))}
+  if(r!==1&&m==='res'){wide=!wide;r=await cmd(enc(m,v))}
+  if(r!==1)throw new Error(r===2?'mode non pris en charge par la base':'commande refusée ('+r+')');
+ }};
+}
+async function openFec(srv){
+ const s=await srv.getPrimaryService(FEC),tx=await s.getCharacteristic(FEC_TX),rx=await s.getCharacteristic(FEC_RX);
+ tx.addEventListener('characteristicvaluechanged',e=>data(parseFec(e.target.value)));
+ await tx.startNotifications();
+ const put=p=>{const m=fecMsg(p);log('→ '+hex(new DataView(m.buffer)));return write(rx,m)};
+ await put(fecPage.user(cfg.kg,cfg.bike));
+ return{proto:'FE-C',send:(m,v)=>put(fecPage[m](v)),user:()=>put(fecPage.user(cfg.kg,cfg.bike))};
+}
+
+/* ---------- connexion ---------- */
+let want=null,pumping=false;
+async function pump(){
+ if(pumping)return;pumping=true;
+ while(want&&trainer?.drv){const[m,v]=want;want=null;
+  try{await trainer.drv.send(m,v);trainer.err=0}
+  catch(e){log('Erreur : '+e.message);trainer&&(trainer.err=(trainer.err||0)+1);
+   if(trainer?.drv&&!want&&trainer.err<3){want=[m,v];await new Promise(r=>setTimeout(r,500))}
+   else if(trainer?.drv)say('La base n\'a pas accepté la commande : '+e.message+'.')}
+ }
+ pumping=false;
+}
+let sent='';
+function apply(force){
+ const t=target(),k=t.join();if(!force&&k===sent)return;sent=k;want=t;pump();paintTarget();
+}
+async function attach(t){
+ log('Connexion à '+(t.dev.name||'appareil sans nom'));
+ const srv=await t.dev.gatt.connect();let e1;
+ for(const f of[openFtms,openFec])try{t.drv=await f(srv);break}catch(e){e1=e;log(f.name+' : '+e.message)}
+ if(!t.drv){try{t.dev.gatt.disconnect()}catch(e){}throw new Error('aucun service de contrôle trouvé ('+(e1?.message||'')+')')}
+ log('Protocole '+t.drv.proto);sent='';apply(true);paintStat();
+}
+async function connect(){
+ if(trainer){const t=trainer;trainer=null;t.stop?.();try{if(t.drv)await Promise.race([t.drv.send('grade',0),new Promise(r=>setTimeout(r,1500))])}catch(e){}
+  try{t.dev?.gatt.disconnect()}catch(e){}live={p:null,c:null,s:null,h:live.h,at:0};paintStat();paint();return}
+ if(!navigator.bluetooth){say('Ce navigateur ne permet pas le Bluetooth. Ouvre l\'appli dans Chrome sur Android, ou dans Chrome ou Edge sur ordinateur.',0);return}
+ let dev;
+ try{dev=await navigator.bluetooth.requestDevice({filters:[{services:[0x1826]},{services:[FEC]},{namePrefix:'Tacx'},{namePrefix:'TACX'}],optionalServices:[0x1826,FEC,0x1818]})}
+ catch(e){log(e.name+' : '+e.message);
+  if(e.name==='SecurityError')say('Le Bluetooth est bloqué dans cet aperçu. Ouvre l\'appli par son adresse, directement dans Chrome.',0);
+  else say(e.name==='NotFoundError'?'Aucune base choisie. Pédale quelques secondes pour la réveiller, ferme Zwift et Tacx, puis réessaie.':'Bluetooth indisponible. Vérifie qu\'il est activé et que Chrome a la permission « Appareils à proximité ».');return}
+ const t=trainer={dev,name:dev.name||'Base Tacx'};$('stat').textContent='Connexion…';
+ dev.addEventListener('gattserverdisconnected',()=>lost(t));
+ try{await attach(t);say('')}catch(e){log('Échec : '+e.message);if(trainer===t)trainer=null;say('Connexion impossible : '+e.message+'. Ferme les autres applis reliées à la base et réessaie.');paintStat()}
+}
+async function lost(t){
+ if(trainer!==t||!t.drv||t.re)return;
+ t.drv=null;t.re=true;log('Connexion perdue');live.p=live.c=live.s=null;paintStat();say('Connexion perdue. Je réessaie…',0);
+ for(let i=0;i<8&&trainer===t;i++){
+  await new Promise(r=>setTimeout(r,Math.min(1000*2**i,15000)));if(trainer!==t)break;
+  try{await attach(t);t.re=false;say('Base reconnectée.');return}catch(e){log('Nouvel essai : '+e.message)}
+ }
+ t.re=false;if(trainer===t){trainer=null;paintStat();say('Base perdue. Touche Connecter pour la retrouver. Ta séance est en pause.',0)}
+}
+async function connectHr(){
+ if(hrDev){const d=hrDev;hrDev=null;live.h=null;try{d.gatt.disconnect()}catch(e){}paintStat();paint();return}
+ if(!navigator.bluetooth){say('Ce navigateur ne permet pas le Bluetooth.');return}
+ try{const d=await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]});
+  const open=async()=>{const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
+   c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;live.h=v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1);paint()});await c.startNotifications()};
+  d.addEventListener('gattserverdisconnected',()=>{live.h=null;paint();if(hrDev===d)setTimeout(()=>hrDev===d&&open().catch(()=>{hrDev=null;paintStat()}),3000)});
+  await open();hrDev=d;paintStat();
+ }catch(e){log('Cardio : '+e.message);if(e.name!=='NotFoundError')say('Capteur cardiaque : '+e.message)}
+}
+let calSaid=false;
+function data(o){
+ if(o.p!==undefined)live.p=o.p;if(o.c!==undefined)live.c=o.c;if(o.s!==undefined)live.s=o.s;if(o.h!==undefined&&!hrDev)live.h=o.h;
+ live.at=Date.now();
+ if(o.cal&&!calSaid){calSaid=true;log('Calibration demandée par la base');say('La base demande une calibration. Fais-la dans l\'appli Tacx après 10 minutes de vélo.')}
+ paint();
+}
+function demo(){
+ let m='power',v=100,p=0,c=0,n=0;
+ const id=setInterval(()=>{n++;c+=(88+3*Math.sin(n/7)-c)*.3;
+  const w=m==='power'?v:m==='grade'?clamp(120+v*28,30,600):60+v*4;p+=(w-p)*.35;
+  data({p:Math.round(p+4*Math.sin(n*1.7)),c:Math.round(c),s:Math.cbrt(Math.max(p,1)/.0042)*.86})},500);
+ trainer={name:'Base simulée (démo)',demo:true,drv:{proto:'démo',send:async(a,b)=>{m=a;v=b}},stop:()=>clearInterval(id)};
+ sent='';apply(true);paintStat();
+}
+
+/* ---------- séances : [secondes, % début, % fin, nom] ---------- */
+const reps=(n,w,wp,r,rp,wu=600,cd=480,extra=[])=>{const a=[[wu,45,70,'Échauffement']];for(let i=1;i<=n;i++){a.push([w,wp,wp,'Fort '+i+' sur '+n]);if(i<n||extra.length)a.push([r,rp,rp,'Facile'])}return[...a,...extra,[cd,60,45,'Retour au calme']]};
+const W=[
+ {n:'Intervalles 6 × 1 min',i:'2 min facile entre chaque. Mardi, semaines 1 à 4.',s:reps(6,60,120,120,50)},
+ {n:'Intervalles 8 × 1 min',i:'2 min facile entre chaque. Mardi, dès la semaine 5.',s:reps(8,60,120,120,50)},
+ {n:'Endurance 45 min',i:'Intensité modérée, 85 à 95 tr/min.',s:[[480,45,65,'Échauffement'],[1920,68,68,'Endurance'],[300,60,45,'Retour au calme']]},
+ {n:'Endurance 60 min',i:'Intensité modérée, 85 à 95 tr/min.',s:[[480,45,65,'Échauffement'],[2820,68,68,'Endurance'],[300,60,45,'Retour au calme']]},
+ {n:'8 × 1 min + endurance',i:'Vendredi, semaines 9 à 12.',s:reps(8,60,120,120,50,600,300,[[600,68,68,'Endurance']])},
+ {n:'Test de rampe (FTP)',i:'+20 W chaque minute jusqu\'à l\'arrêt. Très intense. Touche Terminer quand tu ne peux plus.',ramp:true,s:[[300,0,0,'Échauffement',100],...Array.from({length:25},(_,k)=>[60,0,0,'Palier '+(k+1),100+20*k])]}
+];
+const dur=s=>s.reduce((a,x)=>a+x[0],0);
+const wAt=(x,f,k=1)=>x[4]??(x[1]+(x[2]-x[1])*f)/100*cfg.ftp*k;
+function stepAt(s,t){let a=0;for(let i=0;i<s.length;i++){if(t<a+s[i][0])return{i,x:s[i],in:t-a,a};a+=s[i][0]}return null}
+function profile(svg,w,r){
+ const W0=svg.clientWidth||320,H=svg.clientHeight||44,T=dur(w.s),k=r?r.k:1,pk=Math.max(...w.s.map(x=>Math.max(wAt(x,0,k),wAt(x,1,k)))),mx=pk*1.15,Y=v=>H-clamp(v/mx,0,1)*H;let a=0;
+ let h=w.s.map(x=>{const x0=a/T*W0,x1=(a+x[0])/T*W0;a+=x[0];const p0=wAt(x,0,k),p1=wAt(x,1,k);
+  return`<polygon points="${x0},${H} ${x0},${Y(p0)} ${Math.max(x0+1,x1-1)},${Y(p1)} ${Math.max(x0+1,x1-1)},${H}" fill="var(${Math.max(p0,p1)>cfg.ftp*.95?'--acc':'--easy'})"/>`}).join('');
+ if(r){const st=Math.max(1,Math.floor(r.tr.length/600));h+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${r.tr.filter((_,i)=>i%st===0).map(([t,p])=>(t/T*W0).toFixed(1)+','+Y(p).toFixed(1)).join(' ')}"/><line x1="${r.t/T*W0}" x2="${r.t/T*W0}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="2"/>`}
+ svg.innerHTML=h;
+}
+
+/* ---------- déroulement ---------- */
+const active=()=>ride&&ride.run&&!ride.idle;
+function target(){
+ if(ride?.w){if(!active())return['grade',0];const z=stepAt(ride.w.s,ride.t);return z?['power',Math.round(wAt(z.x,z.in/z.x[0],ride.k))]:['grade',0]}
+ return[mode,val[mode]];
+}
+let actx,wl;
+const beep=(f,d=.15)=>{try{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime;o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d)}catch(e){}};
+async function awake(){try{if(!wl||wl.released)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ride)awake()});
+function begin(w){
+ if(ride&&(ride.sm.length||w)){if(ride.sm.length)finish();else ride=null}
+ ride={w:w||null,t:0,run:false,idle:true,k:1,sm:[],tr:[],dist:0,start:null,zero:0,at:Date.now()};
+}
+function toggle(){
+ try{actx=actx||new AudioContext();actx.resume()}catch(e){}
+ if(!trainer?.drv){say('Connecte d\'abord la base, ou essaie le mode démo.');return}
+ if(!ride)begin();
+ ride.run=!ride.run;ride.idle=true;ride.zero=0;ride.at=Date.now();$('sum').hidden=true;
+ if(ride.run)awake();apply();paint();
+}
+const pedaling=()=>Date.now()-live.at<4000&&((live.c||0)>25||(live.p||0)>20);
+let lowC=0;
+function tick(){
+ const now=Date.now();
+ if(live.at&&now-live.at>5000&&!trainer?.demo){live.p=live.c=live.s=null}
+ if(ride?.run){
+  if(ride.idle){if(pedaling()&&trainer?.drv){ride.idle=false;ride.zero=0;ride.at=now;ride.start??=now;apply()}}
+  else{
+   const dt=Math.min((now-ride.at)/1000,5);ride.at=now;
+   ride.zero=pedaling()?0:ride.zero+dt;
+   if(ride.zero>=3||!trainer?.drv){ride.idle=true;apply()}
+   else{
+    const b=ride.w&&stepAt(ride.w.s,ride.t);ride.t+=dt;ride.dist+=(live.s||0)/3.6*dt;
+    ride.sm.push([Math.round(now/1000),live.p||0,live.c==null?null:Math.round(live.c),+(live.s||0).toFixed(1),live.h,Math.round(ride.dist)]);
+    ride.tr.push([ride.t,live.p||0]);
+    if(ride.w){const z=stepAt(ride.w.s,ride.t);
+     if(!z){finish();return}
+     const l=z.x[0]-z.in,l0=b?b.x[0]-b.in:99;
+     if(z.i!==b?.i)beep(1100,.4);else for(const q of[3,2,1])if(l<=q&&l0>q){beep(700);break}
+    }
+    apply();
+    lowC=target()[0]==='power'&&live.c>0&&live.c<55?lowC+dt:0;
+    if(lowC>5){lowC=-20;say('Cadence basse : monte vers 80 tr/min, sinon la base durcit de plus en plus.')}
+    if(ride.sm.length%15===0)save('tacx-cours',pack(ride));
+   }
+  }
+ }
+ paint();
+}
+function pack(r){
+ const a=r.sm,av=j=>{const v=a.map(x=>x[j]).filter(x=>x!=null&&x>0);return v.length?v.reduce((p,c)=>p+c,0)/v.length:null};
+ let b=0,s=0;for(let i=0;i<a.length;i++){s+=a[i][1];if(i>=60)s-=a[i-60][1];if(i>=59)b=Math.max(b,s/60)}
+ const mean=a.length?a.reduce((p,x)=>p+x[1],0)/a.length:0;
+ return{id:r.start,n:r.w?r.w.n:'Sortie libre',ramp:!!r.w?.ramp,sec:Math.round(r.t),avg:Math.round(mean),max:a.reduce((m,x)=>Math.max(m,x[1]),0),cad:av(2),hr:av(4),kj:Math.round(mean*r.t/1000),km:+(r.dist/1000).toFixed(2),b1:Math.round(b),demo:!!r.demo,sm:a};
+}
+function store(h){
+ hist=[h,...hist.filter(x=>x.id!==h.id)].slice(0,60);hist.forEach((x,i)=>{if(i>=10)delete x.sm});
+ while(!save('tacx-hist',hist)){const o=hist.findLast(x=>x.sm&&x!==h);if(!o){say('Mémoire du navigateur pleine : télécharge cette séance maintenant.');break}delete o.sm}
+ save('tacx-cours',null);
+}
+function finish(){
+ const r=ride;ride=null;try{wl?.release()}catch(e){}wl=null;
+ if(r?.sm.length>=10){r.demo=!!trainer?.demo;const h=last=pack(r);store(h);
+  const est=h.ramp&&h.b1>0&&h.sec>420?Math.round(h.b1*.75):0;
+  $('sum').innerHTML=`<h2>${esc(h.n)} : terminé</h2><p>${line(h)}</p>`+(est?`<p>FTP estimée : <b>${est} W</b>, soit 75 % de ta meilleure minute (${h.b1} W).</p>`:'')+`<div class="row">${est&&!h.demo?`<button class="btn main" data-ftp="${est}">Utiliser ${est} W</button>`:''}<button class="btn" data-dl="${h.id}">Télécharger pour Strava (.tcx)</button></div>`;
+  $('sum').hidden=false;beep(880,.6)}
+ else save('tacx-cours',null);
+ apply();paint();paintHist();
+}
+const line=h=>[mmss(h.sec),h.avg+' W en moyenne',h.max+' W max',h.cad?Math.round(h.cad)+' tr/min':'',h.hr?Math.round(h.hr)+' bpm':'',fr(h.km,1)+' km',h.kj+' kJ',h.demo?'démo':''].filter(Boolean).join(' · ');
+function tcx(h){
+ const z=t=>new Date(t*1000).toISOString(),pt=x=>`<Trackpoint><Time>${z(x[0])}</Time><DistanceMeters>${x[5]}</DistanceMeters>${x[4]?`<HeartRateBpm><Value>${x[4]}</Value></HeartRateBpm>`:''}${x[2]!=null?`<Cadence>${Math.min(254,x[2])}</Cadence>`:''}<Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Speed>${(x[3]/3.6).toFixed(2)}</Speed><Watts>${Math.max(0,x[1])}</Watts></TPX></Extensions></Trackpoint>`;
+ const st=z(h.sm[0][0]);
+ return`<?xml version="1.0" encoding="UTF-8"?>\n<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${st}</Id><Lap StartTime="${st}"><TotalTimeSeconds>${h.sec}</TotalTimeSeconds><DistanceMeters>${Math.round(h.km*1000)}</DistanceMeters><Calories>${h.kj}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>${h.sm.map(pt).join('')}</Track></Lap><Notes>${esc(h.n)}</Notes></Activity></Activities></TrainingCenterDatabase>`;
+}
+function download(id){
+ const h=hist.find(x=>x.id==id)||last;if(!h?.sm)return;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tcx(h)],{type:'application/vnd.garmin.tcx+xml'}));
+ const d=new Date(h.id);a.download='tacx-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.tcx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9000);
+}
+
+/* ---------- affichage ---------- */
+const M={power:{u:' W',st:[5,25],lo:40,hi:800,d:0,h:'La base garde cette puissance, peu importe ta vitesse. Reste sur le petit plateau et vers 85 tr/min pour les puissances basses.'},
+ grade:{u:' %',st:[.5,2],lo:-5,hi:16,d:1,h:'La base simule une pente. Change de vitesse comme sur la route.'},
+ res:{u:' %',st:[1,5],lo:0,hi:100,d:0,h:'Résistance fixe, en pourcentage du maximum. Monte doucement.'}};
+const show=(m,v)=>fr(v,M[m].d)+M[m].u;
+function paintDial(){const x=M[mode];$('dv').textContent=show(mode,val[mode]);$('mh').textContent=x.h;
+ for(const b of qa('.dial button')){const n=+b.dataset.d,s=x.st[Math.abs(n)-1];b.textContent=(n<0?'−':'+')+String(s).replace('.',',')}
+ for(const b of qa('.modes button'))b.setAttribute('aria-pressed',b.dataset.m===mode)}
+function paintTarget(){const[m,v]=target();$('tl').textContent=m==='power'?'Cible':m==='grade'?'Pente':'Résistance';$('tv').textContent=show(m,v)}
+function paintStat(){
+ $('stat').textContent=trainer?(trainer.drv?trainer.name:'Reconnexion…'):'Base non connectée';
+ $('con').textContent=trainer?'Déconnecter':'Connecter';$('con').className=trainer?'on':'';
+ $('hrb').textContent=hrDev?'Cardio ✓':'Cardio';$('hrb').className='on';$('demo').hidden=!!trainer;
+}
+function paint(){
+ $('pw').textContent=fr(live.p);$('cad').textContent=fr(live.c);$('spd').textContent=fr(live.s,1);$('hr').textContent=fr(live.h);$('tm').textContent=mmss(ride?.t||0);
+ const w=ride?.w;$('wbox').hidden=!w;$('fbox').hidden=!!w;$('end').hidden=!ride;
+ $('go').textContent=!ride?'Démarrer':!ride.run?(ride.t?'Reprendre':'Démarrer'):ride.idle?'Pédale pour '+(ride.t?'reprendre':'commencer'):'Pause';
+ if(w){const z=stepAt(w.s,ride.t);if(z){const nx=w.s[z.i+1];$('wn').textContent=z.x[3];$('wleft').textContent=mmss(Math.ceil(z.x[0]-z.in));
+  $('wnext').textContent=(nx?'Ensuite : '+nx[3]+', '+Math.round(wAt(nx,0,ride.k))+' W':'Dernière étape')+(ride.k!==1?' · intensité '+Math.round(ride.k*100)+' %':'');profile($('prof'),w,ride)}
+  $('im').hidden=$('ip').hidden=!!w.ramp}
+ paintTarget();
+}
+function paintList(){
+ $('ftpl').textContent=cfg.ftp;
+ $('list').innerHTML=W.map((w,i)=>`<div class="sess"><div><b>${w.n}</b><small>${w.ramp?'':mmss(dur(w.s))+' · '}${w.i}</small></div><button class="btn main" data-w="${i}" aria-label="Choisir ${w.n}">Choisir</button>${w.ramp?'':`<svg id="mini${i}" aria-hidden="true"></svg>`}</div>`).join('');
+ W.forEach((w,i)=>{const s=$('mini'+i);if(s)profile(s,w)});
+}
+function paintHist(){
+ $('hist').innerHTML=hist.length?hist.map(h=>`<div class="sess"><div><b>${esc(h.n)}</b><small>${new Date(h.id).toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'})} · ${line(h)}</small></div>${h.sm?`<button class="btn" data-dl="${h.id}">.tcx</button>`:''}</div>`).join(''):'<p class="note">Tes séances terminées apparaîtront ici, gardées sur cet appareil. Le fichier .tcx se téléverse dans Strava.</p>';
+}
+const field=(id,l,v,a,b,s=1)=>`<label>${l}<input id="${id}" type="number" inputmode="decimal" min="${a}" max="${b}" step="${s}" value="${v}" required></label>`;
+$('sf').innerHTML=field('ftp','FTP (W)',cfg.ftp,60,500)+field('kg','Ton poids (kg)',cfg.kg,35,180,.1)+field('bike','Poids du vélo (kg)',cfg.bike,5,25,.1);
+const cu=Object.assign({cn:5,cw:3,cp:105,cr:3,cq:50},load('tacx-perso',{}));
+$('cf').innerHTML=field('cn','Répétitions',cu.cn,1,30)+field('cw','Effort (min)',cu.cw,.25,60,.25)+field('cp','Effort (% FTP)',cu.cp,40,200)+field('cr','Repos (min)',cu.cr,.25,30,.25)+field('cq','Repos (% FTP)',cu.cq,30,100)+'<button class="btn main">Choisir cette séance</button>';
+
+/* ---------- événements ---------- */
+function view(v){for(const b of qa('nav button'))b.setAttribute('aria-current',b.dataset.v===v);for(const x of['rouler','seances','plus'])$('v-'+x).hidden=x!==v;if(v==='seances')paintList();if(v==='plus')paintHist();scrollTo(0,0)}
+document.querySelector('nav').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v)view(v)};
+$('con').onclick=connect;$('hrb').onclick=connectHr;$('demob').onclick=demo;$('go').onclick=toggle;$('end').onclick=finish;
+document.querySelector('.modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;paintDial();apply()};
+document.querySelector('.dial').onclick=e=>{const n=+e.target.dataset.d;if(!n)return;const x=M[mode];val[mode]=clamp(val[mode]+Math.sign(n)*x.st[Math.abs(n)-1],x.lo,x.hi);paintDial();apply()};
+const inten=d=>{if(!ride)return;ride.k=clamp(+(ride.k+d).toFixed(2),.5,1.5);apply();paint()};
+$('im').onclick=()=>inten(-.05);$('ip').onclick=()=>inten(.05);
+$('skip').onclick=()=>{const z=ride?.w&&stepAt(ride.w.s,ride.t);if(!z)return;if(z.i===ride.w.s.length-1){finish();return}ride.t=z.a+z.x[0];apply();paint()};
+const pick=w=>{begin(w);$('sum').hidden=true;view('rouler');apply();paint();if(!trainer)say('Séance prête. Connecte la base, puis touche Démarrer.')};
+$('list').onclick=e=>{const i=e.target.dataset.w;if(i!=null)pick(W[i])};
+$('cf').onsubmit=e=>{e.preventDefault();const g=i=>+$(i).value,o={cn:g('cn'),cw:g('cw'),cp:g('cp'),cr:g('cr'),cq:g('cq')};save('tacx-perso',o);pick({n:o.cn+' × '+String(o.cw).replace('.',',')+' min à '+o.cp+' %',s:reps(o.cn,o.cw*60,o.cp,o.cr*60,o.cq)})};
+$('sf').onchange=e=>{const i=e.target;if(!i.checkValidity()||!i.value){i.reportValidity();return}cfg[i.id]=+i.value;save('tacx-cfg',cfg);if(i.id!=='ftp')trainer?.drv?.user?.()?.catch(()=>{});apply()};
+document.querySelector('main').addEventListener('click',e=>{const d=e.target.dataset;if(d.dl)download(d.dl);if(d.ftp){cfg.ftp=+d.ftp;$('ftp').value=cfg.ftp;save('tacx-cfg',cfg);say('FTP réglée à '+cfg.ftp+' W.')}});
+$('copy').onclick=()=>navigator.clipboard.writeText(lines.join('\n')).then(()=>$('copy').textContent='Copié',()=>say('Copie impossible : sélectionne le texte à la main.'));
+const ro=new ResizeObserver(()=>{if(ride?.w)profile($('prof'),ride.w,ride)});ro.observe($('prof'));
+
+/* ---------- départ ---------- */
+const cut=load('tacx-cours',null);if(cut?.id&&cut.sm?.length>=10){store(cut);say('Ta dernière séance avait été interrompue. Elle est dans l\'historique.')}
+paintDial();paintStat();paint();paintHist();setInterval(tick,1000);
+log(navigator.userAgent);log('Bluetooth du navigateur : '+(navigator.bluetooth?'oui':'non'));
+if('serviceWorker'in navigator&&location.pathname.includes('/tacx/'))navigator.serviceWorker.register('sw.js').catch(e=>log('Hors ligne : '+e.message));
+}
+</script>
+</body>
+</html>
