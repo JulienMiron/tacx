@@ -96,6 +96,8 @@ nav [aria-current=true]{color:var(--ink);box-shadow:inset 0 3px var(--acc)}
 </main>
 <nav><button data-v="rouler" aria-current="true">Rouler</button><button data-v="seances">Séances</button><button data-v="plus">Historique</button></nav>
 <script>
+/* Le Bluetooth exige HTTPS */
+if(location.protocol==='http:'&&location.hostname!=='localhost')location.replace('https:'+location.href.slice(5));
 {
 const $=i=>document.getElementById(i),qa=s=>document.querySelectorAll(s);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
