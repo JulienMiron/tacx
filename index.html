@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Contrôle Tacx</title>
-<meta name="claude:search" content="Appli mobile qui contrôle une base d'entraînement vélo Tacx en Bluetooth : puissance cible (mode ERG), pente ou résistance, séances d'intervalles guidées, puissance, cadence et vitesse en direct, historique et export TCX. Un mode démo simule la base. Interface bleu cobalt et corail avec un grand affichage des watts, comme un compteur de home trainer.">
+<meta name="claude:search" content="Appli mobile qui contrôle une base d'entraînement vélo Tacx en Bluetooth : puissance cible (mode ERG), pente ou résistance, séances d'intervalles guidées, plan vélo de 12 semaines à cocher, puissance, cadence et vitesse en direct, historique et export TCX. Un mode démo simule la base. Interface bleu cobalt et corail avec un grand affichage des watts, comme un compteur de home trainer.">
 <meta name="theme-color" content="#2340ff">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.png">
@@ -35,6 +35,7 @@ section{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 h2{font-size:19px;margin:0 0 8px;font-weight:800}
 p{margin:0 0 8px}.note{color:var(--mute);font-size:15px}
 .btn{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.btn:disabled{opacity:.35}
 .btn.main{background:var(--btn);border-color:var(--btn);color:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
@@ -48,6 +49,11 @@ svg{display:block;width:100%;height:120px;margin:6px 0}
 .sess{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .sess:last-child{border:0}.sess svg{height:44px;grid-column:1/-1;margin:0}
 .sess small{display:block;color:var(--mute);font-size:14px}
+.plan{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border-radius:12px}
+.plan.now{background:light-dark(#e6eaff,#242b5c)}.plan small{display:block;font-size:14px;color:var(--mute)}
+.tick{width:44px;height:44px;border:0;background:none;padding:8px}.tick i{display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--mute);border-radius:9px;font-style:normal;font-weight:800}
+.tick[aria-checked=true] i{background:var(--btn);border-color:var(--btn);color:#fff}
+.wk{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:center}.wk h2{margin:0}.wk .btn{width:48px;padding:0;font-size:22px}
 form,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 label{display:grid;gap:4px;font-size:14px;color:var(--mute);align-content:end}
 input{font-size:16px;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
@@ -81,10 +87,12 @@ nav [aria-current=true]{color:var(--ink);box-shadow:inset 0 3px var(--acc)}
   </section>
   <div class="row" style="margin-bottom:12px"><button class="btn main" id="go">Démarrer</button><button class="btn" id="end" hidden>Terminer</button></div>
   <section id="sum" hidden></section>
+  <section id="today" hidden></section>
   <section id="demo"><h2>Pas de base sous la main ?</h2><p class="note">Le mode démo simule une base et un cycliste. Rien n'est envoyé en Bluetooth.</p><button class="btn" id="demob">Essayer en mode démo</button></section>
  </div>
  <div id="v-seances" hidden>
-  <section><h2>Séances guidées</h2><p class="note">Calculées avec ta FTP de <b id="ftpl"></b> W. La base règle la résistance à chaque étape.</p><div id="list"></div></section>
+  <section><div class="wk"><button class="btn" id="wp" aria-label="Semaine précédente">‹</button><div><h2 id="wt"></h2><span class="note" id="ws"></span></div><button class="btn" id="wx" aria-label="Semaine suivante">›</button></div><div id="plan" style="margin-top:10px"></div><p class="note" style="margin:8px 0 0">Une séance guidée faite presque en entier se coche toute seule. Coche à la main si tu l'as faite sur Zwift.</p></section>
+  <section><h2>Toutes les séances</h2><p class="note">Ta FTP de <b id="ftpl"></b> W ne change pas la séance à faire, seulement les watts demandés.</p><div id="list"></div></section>
   <section><h2>Ma séance d'intervalles</h2>
    <form id="cf"></form></section>
  </div>
@@ -272,8 +280,31 @@ const W=[
  {n:'Endurance 45 min',i:'Intensité modérée, 85 à 95 tr/min.',s:[[480,45,65,'Échauffement'],[1920,68,68,'Endurance'],[300,60,45,'Retour au calme']]},
  {n:'Endurance 60 min',i:'Intensité modérée, 85 à 95 tr/min.',s:[[480,45,65,'Échauffement'],[2820,68,68,'Endurance'],[300,60,45,'Retour au calme']]},
  {n:'8 × 1 min + endurance',i:'Vendredi, semaines 9 à 12.',s:reps(8,60,120,120,50,600,300,[[600,68,68,'Endurance']])},
- {n:'Test de rampe (FTP)',i:'+20 W chaque minute jusqu\'à l\'arrêt. Très intense. Touche Terminer quand tu ne peux plus.',ramp:true,s:[[300,0,0,'Échauffement',100],...Array.from({length:25},(_,k)=>[60,0,0,'Palier '+(k+1),100+20*k])]}
+ {n:'Test de rampe (FTP)',i:'+20 W chaque minute jusqu\'à l\'arrêt. Très intense. Touche Terminer quand tu ne peux plus.',ramp:true,s:[[300,0,0,'Échauffement',100],...Array.from({length:25},(_,k)=>[60,0,0,'Palier '+(k+1),100+20*k])]},
+ {n:'Sortie longue 75 min',i:'Rythme facile, tu peux parler.',s:[[600,45,62,'Échauffement'],[3600,62,62,'Endurance facile'],[300,55,45,'Retour au calme']]}
 ];
+/* ---------- plan de 12 semaines : [jour après lundi, séance, facultatif] ---------- */
+const DAY=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+const planOf=w=>[[1,w<5?0:1],[4,w<5?2:w<9?3:4],[5,6,true]];
+const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dayD=(s,n=0)=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d+n)};
+const monday=d=>isoD(new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7));
+let plan=Object.assign({start:monday(new Date()),done:{}},load('tacx-plan',{}));save('tacx-plan',plan);
+const dayNo=()=>Math.round((dayD(isoD(new Date()))-dayD(plan.start))/864e5);
+let wk=clamp(Math.floor(dayNo()/7)+1,1,12);
+const watts=w=>{const v=[...new Set(w.s.slice(1,-1).map(x=>Math.round(wAt(x,0))))].sort((a,b)=>b-a);return v.length>2?v[0]+' W fort, '+v.at(-1)+' W facile':v.length>1?v[0]+' W fort, '+v[1]+' W facile':v[0]+' W'};
+function planRow([d,i,opt],w){
+ const k=w+'-'+d,dn=(w-1)*7+d,n=dayNo(),dt=dayD(plan.start,dn),x=W[i];
+ return`<div class="plan${dn===n?' now':''}"><button class="tick" role="checkbox" aria-checked="${!!plan.done[k]}" data-k="${k}" aria-label="${x.n}, ${DAY[d]}"><i>${plan.done[k]?'✓':''}</i></button><div><b>${x.n}</b><small>${dn===n?'Aujourd\'hui':DAY[d]+' '+dt.getDate()+' '+dt.toLocaleDateString('fr-CA',{month:'long'})}${opt?' · si tu ne cours pas':''}</small><small>${mmss(dur(x.s))} · ${watts(x)}</small></div><button class="btn${plan.done[k]?'':' main'}" data-pk="${k}" data-i="${i}" aria-label="Choisir ${x.n}, ${DAY[d]}">Choisir</button></div>`;
+}
+function paintPlan(){
+ const n=dayNo(),L=planOf(wk),ph=wk<5?'Phase 1':wk<9?'Phase 2':'Phase 3',m=L.filter(x=>!x[2]);
+ $('wt').textContent='Semaine '+wk+' de 12';$('ws').textContent=ph+' · '+m.filter(x=>plan.done[wk+'-'+x[0]]).length+' sur '+m.length+' faites';
+ $('wp').disabled=wk<2;$('wx').disabled=wk>11;$('plan').innerHTML=L.map(x=>planRow(x,wk)).join('');
+ let h='';for(let w=Math.max(1,Math.floor(n/7)+1);w<=12&&!h;w++)for(const x of planOf(w)){const dn=(w-1)*7+x[0];if(dn<n||plan.done[w+'-'+x[0]]||(x[2]&&dn!==n))continue;h=`<h2>${dn===n?'Séance du jour':'Prochaine séance'}</h2>`+planRow(x,w);break}
+ $('today').innerHTML=h;$('today').hidden=!h||!!ride;
+}
+function setDone(k,v){if(v)plan.done[k]=1;else delete plan.done[k];save('tacx-plan',plan);paintPlan()}
 const dur=s=>s.reduce((a,x)=>a+x[0],0);
 const wAt=(x,f,k=1)=>x[4]??(x[1]+(x[2]-x[1])*f)/100*cfg.ftp*k;
 function stepAt(s,t){let a=0;for(let i=0;i<s.length;i++){if(t<a+s[i][0])return{i,x:s[i],in:t-a,a};a+=s[i][0]}return null}
@@ -294,17 +325,17 @@ function target(){
 let actx,wl;
 const beep=(f,d=.15)=>{try{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime;o.frequency.value=f;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+d)}catch(e){}};
 async function awake(){try{if(!wl||wl.released)wl=await navigator.wakeLock.request('screen')}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ride)awake()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')paintPlan();if(document.visibilityState==='visible'&&ride)awake()});
 function begin(w){
  if(ride&&(ride.sm.length||w)){if(ride.sm.length)finish();else ride=null}
- ride={w:w||null,t:0,run:false,idle:true,k:1,sm:[],tr:[],dist:0,start:null,zero:0,at:Date.now()};
+ ride={pk:null,w:w||null,t:0,run:false,idle:true,k:1,sm:[],tr:[],dist:0,start:null,zero:0,at:Date.now()};
 }
 function toggle(){
  try{actx=actx||new AudioContext();actx.resume()}catch(e){}
  if(!trainer?.drv){say('Connecte d\'abord la base, ou essaie le mode démo.');return}
  if(!ride)begin();
  ride.run=!ride.run;ride.idle=true;ride.zero=0;ride.at=Date.now();$('sum').hidden=true;
- if(ride.run)awake();apply();paint();
+ if(ride.run)awake();$('today').hidden=true;apply();paint();
 }
 const pedaling=()=>Date.now()-live.at<4000&&((live.c||0)>25||(live.p||0)>20);
 let lowC=0;
@@ -339,7 +370,7 @@ function pack(r){
  const a=r.sm,av=j=>{const v=a.map(x=>x[j]).filter(x=>x!=null&&x>0);return v.length?v.reduce((p,c)=>p+c,0)/v.length:null};
  let b=0,s=0;for(let i=0;i<a.length;i++){s+=a[i][1];if(i>=60)s-=a[i-60][1];if(i>=59)b=Math.max(b,s/60)}
  const mean=a.length?a.reduce((p,x)=>p+x[1],0)/a.length:0;
- return{id:r.start,n:r.w?r.w.n:'Sortie libre',ramp:!!r.w?.ramp,sec:Math.round(r.t),avg:Math.round(mean),max:a.reduce((m,x)=>Math.max(m,x[1]),0),cad:av(2),hr:av(4),kj:Math.round(mean*r.t/1000),km:+(r.dist/1000).toFixed(2),b1:Math.round(b),demo:!!r.demo,sm:a};
+ return{id:r.start,n:r.w?r.w.n:'Sortie libre',ramp:!!r.w?.ramp,pk:r.pk,sec:Math.round(r.t),full:r.w?dur(r.w.s):0,avg:Math.round(mean),max:a.reduce((m,x)=>Math.max(m,x[1]),0),cad:av(2),hr:av(4),kj:Math.round(mean*r.t/1000),km:+(r.dist/1000).toFixed(2),b1:Math.round(b),demo:!!r.demo,sm:a};
 }
 function store(h){
  hist=[h,...hist.filter(x=>x.id!==h.id)].slice(0,60);hist.forEach((x,i)=>{if(i>=10)delete x.sm});
@@ -348,12 +379,12 @@ function store(h){
 }
 function finish(){
  const r=ride;ride=null;try{wl?.release()}catch(e){}wl=null;
- if(r?.sm.length>=10){r.demo=!!trainer?.demo;const h=last=pack(r);store(h);
+ if(r?.sm.length>=10){r.demo=!!trainer?.demo;const h=last=pack(r);store(h);if(h.pk&&!h.demo&&h.sec>=h.full*.8)setDone(h.pk,true);
   const est=h.ramp&&h.b1>0&&h.sec>420?Math.round(h.b1*.75):0;
   $('sum').innerHTML=`<h2>${esc(h.n)} : terminé</h2><p>${line(h)}</p>`+(est?`<p>FTP estimée : <b>${est} W</b>, soit 75 % de ta meilleure minute (${h.b1} W).</p>`:'')+`<div class="row">${est&&!h.demo?`<button class="btn main" data-ftp="${est}">Utiliser ${est} W</button>`:''}<button class="btn" data-dl="${h.id}">Télécharger pour Strava (.tcx)</button></div>`;
   $('sum').hidden=false;beep(880,.6)}
  else save('tacx-cours',null);
- apply();paint();paintHist();
+ apply();paint();paintHist();paintPlan();
 }
 const line=h=>[mmss(h.sec),h.avg+' W en moyenne',h.max+' W max',h.cad?Math.round(h.cad)+' tr/min':'',h.hr?Math.round(h.hr)+' bpm':'',fr(h.km,1)+' km',h.kj+' kJ',h.demo?'démo':''].filter(Boolean).join(' · ');
 function tcx(h){
@@ -399,30 +430,31 @@ function paintHist(){
  $('hist').innerHTML=hist.length?hist.map(h=>`<div class="sess"><div><b>${esc(h.n)}</b><small>${new Date(h.id).toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'})} · ${line(h)}</small></div>${h.sm?`<button class="btn" data-dl="${h.id}">.tcx</button>`:''}</div>`).join(''):'<p class="note">Tes séances terminées apparaîtront ici, gardées sur cet appareil. Le fichier .tcx se téléverse dans Strava.</p>';
 }
 const field=(id,l,v,a,b,s=1)=>`<label>${l}<input id="${id}" type="number" inputmode="decimal" min="${a}" max="${b}" step="${s}" value="${v}" required></label>`;
-$('sf').innerHTML=field('ftp','FTP (W)',cfg.ftp,60,500)+field('kg','Ton poids (kg)',cfg.kg,35,180,.1)+field('bike','Poids du vélo (kg)',cfg.bike,5,25,.1);
+$('sf').innerHTML=field('ftp','FTP (W)',cfg.ftp,60,500)+field('kg','Ton poids (kg)',cfg.kg,35,180,.1)+field('bike','Poids du vélo (kg)',cfg.bike,5,25,.1)+`<label>Début du plan<input id="pst" type="date" value="${esc(plan.start)}" required></label>`;
 const cu=Object.assign({cn:5,cw:3,cp:105,cr:3,cq:50},load('tacx-perso',{}));
 $('cf').innerHTML=field('cn','Répétitions',cu.cn,1,30)+field('cw','Effort (min)',cu.cw,.25,60,.25)+field('cp','Effort (% FTP)',cu.cp,40,200)+field('cr','Repos (min)',cu.cr,.25,30,.25)+field('cq','Repos (% FTP)',cu.cq,30,100)+'<button class="btn main">Choisir cette séance</button>';
 
 /* ---------- événements ---------- */
-function view(v){for(const b of qa('nav button'))b.setAttribute('aria-current',b.dataset.v===v);for(const x of['rouler','seances','plus'])$('v-'+x).hidden=x!==v;if(v==='seances')paintList();if(v==='plus')paintHist();scrollTo(0,0)}
+function view(v){for(const b of qa('nav button'))b.setAttribute('aria-current',b.dataset.v===v);for(const x of['rouler','seances','plus'])$('v-'+x).hidden=x!==v;if(v==='seances'){paintList();paintPlan()}if(v==='plus')paintHist();scrollTo(0,0)}
 document.querySelector('nav').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v)view(v)};
-$('con').onclick=connect;$('hrb').onclick=connectHr;$('demob').onclick=demo;$('go').onclick=toggle;$('end').onclick=finish;
+$('wp').onclick=()=>{wk--;paintPlan()};$('wx').onclick=()=>{wk++;paintPlan()};$('con').onclick=connect;$('hrb').onclick=connectHr;$('demob').onclick=demo;$('go').onclick=toggle;$('end').onclick=finish;
 document.querySelector('.modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;paintDial();apply()};
 document.querySelector('.dial').onclick=e=>{const n=+e.target.dataset.d;if(!n)return;const x=M[mode];val[mode]=clamp(val[mode]+Math.sign(n)*x.st[Math.abs(n)-1],x.lo,x.hi);paintDial();apply()};
 const inten=d=>{if(!ride)return;ride.k=clamp(+(ride.k+d).toFixed(2),.5,1.5);apply();paint()};
 $('im').onclick=()=>inten(-.05);$('ip').onclick=()=>inten(.05);
 $('skip').onclick=()=>{const z=ride?.w&&stepAt(ride.w.s,ride.t);if(!z)return;if(z.i===ride.w.s.length-1){finish();return}ride.t=z.a+z.x[0];apply();paint()};
-const pick=w=>{begin(w);$('sum').hidden=true;view('rouler');apply();paint();if(!trainer)say('Séance prête. Connecte la base, puis touche Démarrer.')};
+const pick=(w,k)=>{begin(w);ride.pk=k||null;$('today').hidden=true;$('sum').hidden=true;view('rouler');apply();paint();if(!trainer)say('Séance prête. Connecte la base, puis touche Démarrer.')};
 $('list').onclick=e=>{const i=e.target.dataset.w;if(i!=null)pick(W[i])};
 $('cf').onsubmit=e=>{e.preventDefault();const g=i=>+$(i).value,o={cn:g('cn'),cw:g('cw'),cp:g('cp'),cr:g('cr'),cq:g('cq')};save('tacx-perso',o);pick({n:o.cn+' × '+String(o.cw).replace('.',',')+' min à '+o.cp+' %',s:reps(o.cn,o.cw*60,o.cp,o.cr*60,o.cq)})};
-$('sf').onchange=e=>{const i=e.target;if(!i.checkValidity()||!i.value){i.reportValidity();return}cfg[i.id]=+i.value;save('tacx-cfg',cfg);if(i.id!=='ftp')trainer?.drv?.user?.()?.catch(()=>{});apply()};
-document.querySelector('main').addEventListener('click',e=>{const d=e.target.dataset;if(d.dl)download(d.dl);if(d.ftp){cfg.ftp=+d.ftp;$('ftp').value=cfg.ftp;save('tacx-cfg',cfg);say('FTP réglée à '+cfg.ftp+' W.')}});
+$('sf').onchange=e=>{const i=e.target;if(!i.checkValidity()||!i.value){i.reportValidity();return}
+ if(i.id==='pst'){i.value=plan.start=monday(dayD(i.value));save('tacx-plan',plan);wk=clamp(Math.floor(dayNo()/7)+1,1,12);paintPlan();return}cfg[i.id]=+i.value;save('tacx-cfg',cfg);if(i.id!=='ftp')trainer?.drv?.user?.()?.catch(()=>{});apply();paintPlan()};
+document.querySelector('main').addEventListener('click',e=>{const d=e.target.dataset;if(d.dl)download(d.dl);if(d.pk)pick(W[d.i],d.pk);const t=e.target.closest('.tick');if(t)setDone(t.dataset.k,!plan.done[t.dataset.k]);if(d.ftp){cfg.ftp=+d.ftp;$('ftp').value=cfg.ftp;save('tacx-cfg',cfg);paintPlan();say('FTP réglée à '+cfg.ftp+' W.')}});
 $('copy').onclick=()=>navigator.clipboard.writeText(lines.join('\n')).then(()=>$('copy').textContent='Copié',()=>say('Copie impossible : sélectionne le texte à la main.'));
 const ro=new ResizeObserver(()=>{if(ride?.w)profile($('prof'),ride.w,ride)});ro.observe($('prof'));
 
 /* ---------- départ ---------- */
 const cut=load('tacx-cours',null);if(cut?.id&&cut.sm?.length>=10){store(cut);say('Ta dernière séance avait été interrompue. Elle est dans l\'historique.')}
-paintDial();paintStat();paint();paintHist();setInterval(tick,1000);
+paintDial();paintStat();paint();paintHist();paintPlan();setInterval(tick,1000);
 log(navigator.userAgent);log('Bluetooth du navigateur : '+(navigator.bluetooth?'oui':'non'));
 if('serviceWorker'in navigator&&location.pathname.includes('/tacx/'))navigator.serviceWorker.register('sw.js').catch(e=>log('Hors ligne : '+e.message));
 }
